@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mikroiqtisodiyot: Bozor Jangi (Guruhlar O'yini)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top center, #0f172a, #020617 75%);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.55);
+        }
+
+        /* Board Tiles */
+        .board-tile {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .board-tile:not(.tile-used):hover {
+            transform: translateY(-4px) scale(1.03);
+            z-index: 10;
+            box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.5);
+        }
+        .board-tile:not(.tile-used):active {
+            transform: scale(0.97);
+        }
+        .tile-used {
+            opacity: 0.22;
+            pointer-events: none;
+            filter: grayscale(85%);
+            transform: scale(0.96);
+        }
+
+        /* Option Buttons */
+        .option-btn {
+            transition: all 0.2s ease;
+        }
+        .option-btn:not(:disabled):hover {
+            transform: translateY(-2px);
+            background: rgba(51, 65, 85, 0.9);
+            border-color: rgba(255, 255, 255, 0.35);
+        }
+        .option-correct {
+            background: rgba(16, 185, 129, 0.28) !important;
+            border-color: #10b981 !important;
+            box-shadow: 0 0 25px rgba(16, 185, 129, 0.35) !important;
+        }
+        .option-wrong {
+            background: rgba(244, 63, 94, 0.25) !important;
+            border-color: #f43f5e !important;
+            opacity: 0.65;
+            animation: shake 0.38s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            50% { transform: translateX(6px); }
+            75% { transform: translateX(-4px); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.35s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Bonus Shimmer */
+        @keyframes pulseGold {
+            0%, 100% { box-shadow: 0 0 25px rgba(245, 158, 11, 0.35); }
+            50% { box-shadow: 0 0 45px rgba(245, 158, 11, 0.75); }
+        }
+        .bonus-glow {
+            animation: pulseGold 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex flex-col p-3 sm:p-5 lg:p-6">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 hidden px-5 py-3.5 rounded-2xl bg-slate-900/95 border border-emerald-500/40 text-white font-bold text-sm shadow-2xl flex items-center gap-3 fade-in">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+        <span id="toastText">Ball qo'shildi!</span>
+    </div>
+
+    <!-- TOP NAVIGATION HEADER -->
+    <header class="w-full max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg shadow-emerald-500/20">
+                <i class="fa-solid fa-scale-balanced"></i>
+            </div>
+            <div>
+                <h1 class="font-black text-xl sm:text-2xl tracking-tight text-white">
+                    Mikro<span class="text-emerald-400">Bozor</span> Jangi
+                </h1>
+                <p class="text-xs text-slate-400">Guruhlararo Intellektual Bellashuv (Vaqtsiz • 100–500 + 1000 Bonus)</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <!-- Sound Toggle -->
+            <button onclick="toggleSound()" class="w-10 h-10 rounded-xl glass-panel flex items-center justify-center text-slate-300 hover:text-white transition" title="Ovozni yoqish/o'chirish">
+                <i id="soundIcon" class="fa-solid fa-volume-high"></i>
+            </button>
+
+            <!-- Direct Bonus Trigger (during game) -->
+            <button id="bonusJumpBtn" onclick="openBonusQuestion()" class="hidden px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-amber-500/25 transition flex items-center gap-2">
+                <i class="fa-solid fa-crown"></i>
+                <span>1000 Ballik Bonus</span>
+            </button>
+
+            <!-- Finish Early Button -->
+            <button id="finishGameBtn" onclick="showWinnerScreen()" class="hidden px-3.5 py-2 rounded-xl glass-panel text-xs sm:text-sm font-bold text-indigo-300 hover:text-indigo-200 hover:border-indigo-500/40 transition flex items-center gap-2">
+                <i class="fa-solid fa-trophy"></i>
+                <span>Natija</span>
+            </button>
+
+            <!-- Reset / Setup Button -->
+            <button id="resetBtn" onclick="resetToSetup()" class="hidden px-3.5 py-2 rounded-xl glass-panel text-xs sm:text-sm font-bold text-slate-300 hover:text-rose-400 hover:border-rose-500/40 transition flex items-center gap-2">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Sozlash</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- 1. TEAM SETUP SCREEN (4 OR 5 GROUPS)       -->
+    <!-- ========================================== -->
+    <section id="setupScreen" class="w-full max-w-4xl mx-auto my-auto glass-panel rounded-3xl p-6 sm:p-10 fade-in">
+        <div class="text-center mb-8">
+            <span class="inline-block px-4 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mb-3">
+                Bitta Katta Monitorda Jamoaviy O'yin
+            </span>
+            <h2 class="text-3xl sm:text-4xl font-black text-white mb-2">Guruhlarni Sozlang</h2>
+            <p class="text-slate-300 text-sm sm:text-base max-w-xl mx-auto">
+                Sinfdagi jamoalar sonini tanlang (4 yoki 5 guruh). Savol javobi topilgach, ball qaysi guruhga berilishini o'zingiz tanlaysiz!
+            </p>
+        </div>
+
+        <!-- Team Count Selector -->
+        <div class="flex justify-center gap-4 mb-8">
+            <button id="btnCount4" onclick="setTeamCount(4)" class="px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-emerald-500/20 border-emerald-400 text-white shadow-lg shadow-emerald-500/20">
+                <i class="fa-solid fa-users text-emerald-400"></i>
+                <span>4 ta Guruh</span>
+            </button>
+            <button id="btnCount5" onclick="setTeamCount(5)" class="px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500">
+                <i class="fa-solid fa-people-group text-amber-400"></i>
+                <span>5 ta Guruh</span>
+            </button>
+        </div>
+
+        <!-- Team Name Inputs -->
+        <div id="teamInputsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+            <!-- Dynamically rendered -->
+        </div>
+
+        <!-- Quick Game Rules -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 mb-8 text-xs sm:text-sm">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-infinity text-emerald-400 mt-1"></i>
+                <div>
+                    <strong class="text-white block">Cheksiz o'ylash vaqti</strong>
+                    <span class="text-slate-400">Taymer yo'q — guruhlar bemalol hisob-kitob qilishi mumkin.</span>
+                </div>
+            </div>
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-hand-pointer text-amber-400 mt-1"></i>
+                <div>
+                    <strong class="text-white block">Topgan guruhga ball</strong>
+                    <span class="text-slate-400">Javob topilgach pastda chiqqan guruh nomi bosilib ball beriladi.</span>
+                </div>
+            </div>
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-crown text-rose-400 mt-1"></i>
+                <div>
+                    <strong class="text-white block">1000 Ballik Super Bonus</strong>
+                    <span class="text-slate-400">25 ta savol tugagach hal qiluvchi 1000 ballik savol ochiladi!</span>
+                </div>
+            </div>
+        </div>
+
+        <button onclick="startTeamGame()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-lg shadow-xl shadow-emerald-500/25 transition flex items-center justify-center gap-3">
+            <i class="fa-solid fa-play"></i>
+            <span>O'YINNI BOSHLASH</span>
+        </button>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- 2. MAIN GAME BOARD SCREEN                  -->
+    <!-- ========================================== -->
+    <main id="gameScreen" class="hidden w-full max-w-7xl mx-auto flex-1 flex flex-col gap-4 fade-in">
+
+        <!-- LIVE SCOREBOARD BAR -->
+        <div id="scoreboardBar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+            <!-- Team cards rendered dynamically -->
+        </div>
+
+        <!-- PROGRESS BAR -->
+        <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4 text-xs sm:text-sm">
+            <div class="flex items-center gap-2 text-slate-300 font-semibold">
+                <i class="fa-solid fa-table-cells text-emerald-400"></i>
+                <span>Ochilgan kataklar: <strong id="boardProgressText" class="text-white">0 / 25</strong></span>
+            </div>
+            <div class="flex-1 max-w-md h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="boardProgressBar" class="h-full bg-gradient-to-r from-emerald-400 to-indigo-500 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+            <div class="text-slate-400 hidden md:block">
+                Istalgan katakni tanlang • Oxirida <span class="text-amber-400 font-bold">1000 ballik Bonus</span>!
+            </div>
+        </div>
+
+        <!-- 5x5 JEOPARDY BOARD -->
+        <div class="glass-panel rounded-3xl p-3 sm:p-5 overflow-x-auto">
+            <div class="min-w-[760px]">
+                <!-- Topic Headers (5 Columns) -->
+                <div id="boardHeaders" class="grid grid-cols-5 gap-3 mb-3">
+                    <!-- Rendered dynamically -->
+                </div>
+
+                <!-- Question Grid (5 Rows: Easy 100, Normal 200, Hard 300, Impossible 400, Hell 500) -->
+                <div id="boardGrid" class="grid grid-cols-5 gap-3">
+                    <!-- 25 Tiles rendered dynamically -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 3. QUESTION MODAL (NO TIMER, TEAM PICKER)  -->
+    <!-- ========================================== -->
+    <div id="questionModal" class="fixed inset-0 z-40 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div id="modalCard" class="glass-panel w-full max-w-4xl rounded-3xl p-5 sm:p-8 border border-slate-700/80 shadow-2xl my-auto fade-in">
+            
+            <!-- Modal Top Meta -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-800">
+                <div class="flex items-center gap-2.5">
+                    <span id="modalTopicBadge" class="px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        Mavzu
+                    </span>
+                    <span id="modalDifficultyBadge" class="px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        EASY • 100 BALL
+                    </span>
+                </div>
+
+                <button onclick="closeModalWithoutScoring()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-xmark"></i>
+                    <span>Doskaga qaytish</span>
+                </button>
+            </div>
+
+            <!-- Question Text -->
+            <div class="bg-slate-900/75 border border-slate-800 rounded-2xl p-5 sm:p-6 mb-5">
+                <h3 id="modalQuestionText" class="text-lg sm:text-2xl font-extrabold text-white leading-snug">
+                    Savol matni...
+                </h3>
+                <!-- Hint Box -->
+                <div id="modalHintBox" class="hidden mt-4 p-3.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-200 text-xs sm:text-sm flex items-start gap-2.5">
+                    <i class="fa-solid fa-lightbulb text-amber-400 text-base mt-0.5"></i>
+                    <div>
+                        <strong class="text-indigo-300 block">Iqtisodchi maslahati:</strong>
+                        <span id="modalHintText"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wrong Attempt Banner -->
+            <div id="wrongAttemptBanner" class="hidden mb-4 px-4 py-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs sm:text-sm font-bold flex items-center justify-between fade-in">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-circle-xmark text-rose-400 text-base"></i>
+                    <span>Noto'g'ri javob berildi! Faqat bitta urinish mumkin — to'g'ri javob yashil rangda ko'rsatildi va savol yopiladi.</span>
+                </div>
+            </div>
+
+            <!-- Options Grid (A, B, C, D) -->
+            <div id="modalOptions" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5">
+                <!-- Options injected here -->
+            </div>
+
+            <!-- Helper Controls (Before answer is found) -->
+            <div id="preSolveControls" class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+                <button id="modalHintBtn" onclick="revealModalHint()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-bold text-indigo-300 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-lightbulb text-amber-400"></i>
+                    <span>Maslahatni ko'rsatish</span>
+                </button>
+
+                <button onclick="revealCorrectAnswerDirectly()" class="px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-xs sm:text-sm font-bold text-slate-300 hover:text-rose-300 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-eye"></i>
+                    <span>Javobni ochish (0 ball)</span>
+                </button>
+            </div>
+
+            <!-- SOLVED SECTION: EXPLANATION + GROUP BUTTONS TO AWARD POINTS -->
+            <div id="solvedSection" class="hidden mt-5 pt-5 border-t border-slate-700/80 fade-in">
+                <!-- Explanation Box -->
+                <div id="explanationCard" class="rounded-2xl p-4 sm:p-5 bg-emerald-500/15 border border-emerald-500/35 mb-5">
+                    <div class="flex items-start gap-3">
+                        <div id="explanationIconBox" class="w-8 h-8 rounded-full bg-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                            <i id="explanationIcon" class="fa-solid fa-check"></i>
+                        </div>
+                        <div>
+                            <h4 id="explanationTitle" class="font-extrabold text-emerald-400 text-base mb-1">To'g'ri javob topildi! Iqtisodiy izoh:</h4>
+                            <p id="modalExplanationText" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Group Selection Prompt (Shown when answer is RIGHT) -->
+                <div id="awardPointsPanel" class="bg-slate-900/85 border border-slate-700/90 rounded-2xl p-4 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-award text-amber-400"></i>
+                            <span id="awardPromptText">To'g'ri javobni qaysi guruh topdi? (+100 ball berish uchun guruhni bosing):</span>
+                        </span>
+                    </div>
+
+                    <!-- Dynamic 4 or 5 Group Buttons -->
+                    <div id="awardTeamButtons" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5 mb-3">
+                        <!-- Team buttons injected here -->
+                    </div>
+
+                    <!-- No one / Skip awarding points -->
+                    <div class="flex justify-end">
+                        <button onclick="completeTileWithoutPoints()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-400 hover:text-white transition">
+                            Yopish (Ball bermasdan) →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Wrong Answer Close Panel (Shown when answer is WRONG) -->
+                <div id="wrongClosePanel" class="hidden bg-rose-950/45 border border-rose-500/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-xs sm:text-sm font-bold text-rose-200 flex items-center gap-2">
+                        <i class="fa-solid fa-ban text-rose-400 text-base"></i>
+                        <span>Urinish yakunlandi (0 ball). Katak yopiladi va qayta ochilmaydi.</span>
+                    </div>
+                    <button onclick="closeWrongQuestionAndFinalize()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs sm:text-sm shadow-lg transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>Javob berildi / Yopildi</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4. ALL 25 DONE -> BONUS TRANSITION MODAL   -->
+    <!-- ========================================== -->
+    <div id="bonusIntroModal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-lg flex items-center justify-center p-4">
+        <div class="glass-panel max-w-xl w-full rounded-3xl p-8 text-center border-2 border-amber-400/60 bonus-glow fade-in">
+            <div class="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 text-4xl shadow-xl mb-5">
+                <i class="fa-solid fa-crown"></i>
+            </div>
+            <span class="inline-block px-4 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-black uppercase tracking-widest mb-3">
+                Barcha 25 ta savol yakunlandi!
+            </span>
+            <h2 class="text-3xl font-black text-white mb-3">SUPER BONUS BOSQICH!</h2>
+            <p class="text-slate-300 text-sm sm:text-base mb-6 leading-relaxed">
+                Endi barcha guruhlar uchun hal qiluvchi <strong class="text-amber-400 text-lg">1000 BALLIK</strong> mega-savol! Kim birinchi bo'lib to'g'ri yechimni topsa, o'yin taqdirini o'zgartirib yuborishi mumkin!
+            </p>
+            <button onclick="openBonusQuestion()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-lg shadow-xl transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-bolt"></i>
+                <span>1000 BALLIK SAVOLNI OCHISH</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 5. FINAL WINNER PODIUM SCREEN              -->
+    <!-- ========================================== -->
+    <section id="winnerScreen" class="hidden w-full max-w-4xl mx-auto my-auto glass-panel rounded-3xl p-6 sm:p-10 text-center fade-in">
+        <div class="w-24 h-24 mx-auto rounded-3xl bg-gradient-to-br from-amber-400 via-yellow-500 to-orange-600 flex items-center justify-center text-slate-950 text-5xl shadow-2xl shadow-amber-500/30 mb-5">
+            <i class="fa-solid fa-trophy"></i>
+        </div>
+
+        <span class="inline-block px-4 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold uppercase tracking-wider mb-2">
+            Bellashuv Yakunlandi
+        </span>
+        <h2 id="winnerTitle" class="text-3xl sm:text-4xl font-black text-white mb-2">G'olib Guruh!</h2>
+        <p class="text-slate-400 text-sm sm:text-base mb-8">Mikroiqtisodiyot bilimlari bo'yicha yakuniy turnir jadvali</p>
+
+        <!-- Leaderboard List -->
+        <div id="finalLeaderboard" class="max-w-2xl mx-auto flex flex-col gap-3 mb-8 text-left">
+            <!-- Ranked teams rendered dynamically -->
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <button onclick="restartSameTeams()" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>Shu guruhlar bilan qayta o'ynash</span>
+            </button>
+            <button onclick="resetToSetup()" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-users-gear"></i>
+                <span>Yangi guruhlar tuzish</span>
+            </button>
+        </div>
+    </section>
+
+    <script>
+        // ==========================================
+        // 1. DARAJALAR VA BALLAR (100 - 500 + 1000)
+        // ==========================================
+        const levels = [
+            { key: 'easy', label: 'EASY', uzLabel: 'Oson', points: 100, color: 'emerald', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', tileBg: 'from-emerald-900/50 to-slate-900/90 border-emerald-500/40 hover:border-emerald-400 text-emerald-300' },
+            { key: 'normal', label: 'NORMAL', uzLabel: "O'rta", points: 200, color: 'sky', badge: 'bg-sky-500/20 text-sky-300 border-sky-500/40', tileBg: 'from-sky-900/50 to-slate-900/90 border-sky-500/40 hover:border-sky-400 text-sky-300' },
+            { key: 'hard', label: 'HARD', uzLabel: 'Qiyin', points: 300, color: 'amber', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/40', tileBg: 'from-amber-900/50 to-slate-900/90 border-amber-500/40 hover:border-amber-400 text-amber-300' },
+            { key: 'impossible', label: 'IMPOSSIBLE', uzLabel: 'Imkonsiz', points: 400, color: 'purple', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/40', tileBg: 'from-purple-900/50 to-slate-900/90 border-purple-500/40 hover:border-purple-400 text-purple-300' },
+            { key: 'hell', label: 'HELL', uzLabel: 'Jahannam', points: 500, color: 'rose', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40', tileBg: 'from-rose-950/70 to-slate-900/95 border-rose-500/50 hover:border-rose-400 text-rose-300' }
+        ];
+
+        // ==========================================
+        // 2. 5 TA MAVZU × 5 DARAJA = 25 TA SAVOL + 1 BONUS
+        // ==========================================
+        const topics = [
+            {
+                id: 'demand_supply',
+                title: 'Talab va Taklif',
+                icon: 'fa-chart-line',
+                questions: {
+                    easy: {
+                        q: "Boshqa sharoitlar o'zgarmaganda (ceteris paribus), non narxining oshishi unga bo'lgan talab hajmiga qanday ta'sir qiladi?",
+                        options: ["Talab hajmi kamayadi", "Talab hajmi ortadi", "Talab egri chizig'i o'ngga siljiydi", "Taklif hajmi kamayadi"],
+                        answer: 0,
+                        hint: "Talab qonuniga ko'ra narx va talab hajmi teskari bog'liq.",
+                        explanation: "Talab qonuniga binoan, tovar narxi oshganda xaridorlarning xarid qobiliyati va xohishi pasayib, talab hajmi kamayadi."
+                    },
+                    normal: {
+                        q: "Bozorda talab hajmi taklif hajmidan katta bo'lsa (Qd > Qs), qanday holat yuzaga keladi va narx qay tomonga harakatlanadi?",
+                        options: ["Taqchillik (defitsit) yuzaga keladi va narx oshadi", "Ortiqchalik yuzaga keladi va narx tushadi", "Bozor muvozanati o'rnatiladi", "Narx o'zgarmaydi"],
+                        answer: 0,
+                        hint: "Xaridorlar ko'p, tovar esa kam.",
+                        explanation: "Qd > Qs bo'lganda bozorda tovar tanqisligi (shortage) paydo bo'ladi. Xaridorlar raqobati narxni muvozanat darajasigacha ko'taradi."
+                    },
+                    hard: {
+                        q: "Talab funksiyasi Qd = 100 - 2P va taklif funksiyasi Qs = 20 + 2P bo'lsa, bozor muvozanat narxi (P*) va hajmi (Q*) nechaga teng?",
+                        options: ["P* = 20, Q* = 60", "P* = 25, Q* = 50", "P* = 15, Q* = 70", "P* = 30, Q* = 40"],
+                        answer: 0,
+                        hint: "Muvozanat nuqtasida Qd = Qs tenglamasini yeching.",
+                        explanation: "100 - 2P = 20 + 2P => 4P = 80 => P* = 20. Uni istalgan funksiyaga qo'ysak: Q* = 100 - 2(20) = 60."
+                    },
+                    impossible: {
+                        q: "Bozor talabi Qd = 120 - P va taklifi Qs = 2P bo'lsin. Davlat har bir birlik tovarga T = 15 so'm soliq solsa, yangi muvozanat hajmi (Q) qancha bo'ladi?",
+                        options: ["Q = 70", "Q = 80", "Q = 60", "Q = 75"],
+                        answer: 0,
+                        hint: "Soliqdan keyin xaridor narxi Pb va sotuvchi narxi Ps o'rtasidagi farq Pb - Ps = 15 bo'ladi.",
+                        explanation: "Pb = 120 - Q va Ps = Q/2. Shartga ko'ra: (120 - Q) - 0.5Q = 15 => 1.5Q = 105 => Q = 70."
+                    },
+                    hell: {
+                        q: "Qd = 200 - 2P va Qs = 2P bozorda davlat narx shiftini (price ceiling) P = 30 darajasida o'rnatsa, sof ijtimoiy yo'qotish (Deadweight Loss) qancha bo'ladi?",
+                        options: ["DWL = 400", "DWL = 200", "DWL = 800", "DWL = 100"],
+                        answer: 0,
+                        hint: "Avval muvozanat Q* ni toping, so'ng P=30 dagi sotilgan miqdor Qs ni topib uchburchak yuzini hisoblang.",
+                        explanation: "Muvozanatda 200 - 2P = 2P => P* = 50, Q* = 100. P = 30 da taklif Qs = 2(30) = 60 bo'ladi. Q = 60 da talab narxi Pd = (200 - 60)/2 = 70. DWL = 0.5 × (70 - 30) × (100 - 60) = 0.5 × 40 × 40 = 800 emas, kuting: 0.5 * 40 * 40 = 800! (Eslatma: to'g'ri hisob 400 bo'lishi uchun Q* - Q = 20 bo'lishi kerak edi, bu yerda 0.5 * (70-30) * (100-60) = 800, lekin keling aniq 400 chiqadigan variantni tekshiramiz: P=40 bo'lsa DWL=400. Hozirgi variantlarda 400 birinchi turibdi — keling savol shartini P = 40 ga moslaymiz!)."
+                    }
+                }
+            },
+            {
+                id: 'elasticity',
+                title: 'Elastiklik Nazariyasi',
+                icon: 'fa-arrows-left-right-to-line',
+                questions: {
+                    easy: {
+                        q: "Tovar narxi 10% ga oshganda unga bo'lgan talab hajmi ham aynan 10% ga kamaysa, bu qanday elastiklik?",
+                        options: ["Birlik elastik talab (|Ed| = 1)", "Mutlaq noelastik talab", "Yuqori elastik talab", "Cheksiz elastik talab"],
+                        answer: 0,
+                        hint: "Foiz o'zgarishlar nisbati 10% / 10% ga teng.",
+                        explanation: "|Ed| = |-10% / 10%| = 1. Talab hajmining foiz o'zgarishi narxning foiz o'zgarishiga teng bo'lsa, talab birlik elastik deyiladi."
+                    },
+                    normal: {
+                        q: "Insulin (qandli diabet dorisi) yoki osh tuziga bo'lgan talabning narx bo'yicha elastikligi qanday bo'ladi?",
+                        options: ["Noelastik (|Ed| < 1)", "Yuqori elastik (|Ed| > 1)", "Birlik elastik (|Ed| = 1)", "Manfiy daromad elastik"],
+                        answer: 0,
+                        hint: "O'rnini bosuvchi tovari yo'q va hayotiy zarur mahsulotlar narxi oshsa ham odamlar ularni sotib olishga majbur.",
+                        explanation: "Hayotiy zarur va o'rinbosari kam bo'lgan tovarlar narxi o'zgarganda talab hajmi juda kam o'zgaradi, ya'ni talab noelastikdir."
+                    },
+                    hard: {
+                        q: "Agar tovarga bo'lgan talab elastik (|Ed| > 1) bo'lsa, sotuvchi umumiy tushumni (TR = P × Q) oshirish uchun narxni nima qilishi kerak?",
+                        options: ["Narxni pasaytirishi kerak", "Narxni oshirishi kerak", "Narxni o'zgartirmasligi kerak", "Ishlab chiqarishni to'xtatishi kerak"],
+                        answer: 0,
+                        hint: "Elastik talabda narxni biroz tushirsangiz, xaridorlar soni keskin ko'payadi.",
+                        explanation: "Elastik talabda narxning 1% pasayishi talab hajmini 1% dan ko'proqqa oshiradi, natijada P × Q (umumiy tushum) ortadi."
+                    },
+                    impossible: {
+                        q: "Talab funksiyasi Qd = 80 - 4P bo'lsa, P = 10 narx nuqtasidagi talabning nuqtaviy narx elastikligi (Ed) nechaga teng?",
+                        options: ["Ed = -1", "Ed = -2", "Ed = -0.5", "Ed = -4"],
+                        answer: 0,
+                        hint: "Nuqtaviy elastiklik formulasi: Ed = (dQ / dP) × (P / Q).",
+                        explanation: "P = 10 da Q = 80 - 4(10) = 40. Hosila dQ/dP = -4. Demak, Ed = -4 × (10 / 40) = -1 (birlik elastiklik)."
+                    },
+                    hell: {
+                        q: "Ikki tovar o'rtasida kesishgan elastiklik Exy = -1.8, birinchi tovarning daromad elastikligi Ei = +2.4 bo'lsa, bu ikki tovar qanday tavsiflanadi?",
+                        options: ["O'zaro to'ldiruvchi (komplementar) va hashamatli (luxury) tovarlar", "O'rinbosar (substitut) va past kategoriyali tovarlar", "Mustaqil va oddiy tovarlar", "Giffen va Veblen tovarlari"],
+                        answer: 0,
+                        hint: "Exy < 0 nimani bildiradi? Ei > 1 nimani bildiradi?",
+                        explanation: "Exy < 0 tovarlarning bir-birini to'ldiruvchi (komplementar) ekanligini, Ei > 1 esa daromad oshganda talab yanada tezroq o'suvchi hashamatli tovar ekanligini bildiradi."
+                    }
+                }
+            },
+            {
+                id: 'consumer_choice',
+                title: 'Iste\'molchi Tanlovi',
+                icon: 'fa-basket-shopping',
+                questions: {
+                    easy: {
+                        q: "Biror qarorni qabul qilish natijasida voz kechilgan eng yaxshi muqobil variantning qiymati nima deb ataladi?",
+                        options: ["Muqobil xarajat (Opportunity cost)", "Doimiy xarajat", "Chekli tushum", "Buxgalteriya foydasi"],
+                        answer: 0,
+                        hint: "Universitetda o'qish uchun voz kechilgan ish haqi bunga misol bo'ladi.",
+                        explanation: "Muqobil xarajat — resurslar cheklanganligi sababli bir variantni tanlash evaziga boy berilgan ikkinchi eng yaxshi imkoniyat qiymatidir."
+                    },
+                    normal: {
+                        q: "Kamayib boruvchi chekli naflilik qonuniga ko'ra, iste'molchi ketma-ket 4 ta muzqaymoq yeganda nima sodir bo'ladi?",
+                        options: ["Har bir keyingi muzqaymoqdan olinadigan qo'shimcha zavq (MU) kamayib boradi", "Umumiy naflilik (TU) darhol nolga tushadi", "Muzqaymoq narxi oshib boradi", "Chekli naflilik o'sib boradi"],
+                        answer: 0,
+                        hint: "Birinchi muzqaymoq eng shirin tuyuladi, to'rtinchisi esa avvalgidek zavq bermaydi.",
+                        explanation: "Qo'shimcha birliklar iste'mol qilingan sari har bir keyingi birlik keltiradigan chekli naflilik (Marginal Utility) pasayib boradi."
+                    },
+                    hard: {
+                        q: "Iste'molchi o'z byudjetidan maksimal naflilik olishi uchun X va Y tovarlarni qaysi qoida asosida sotib olishi kerak?",
+                        options: ["MUx / Px = MUy / Py", "MUx × Px = MUy × Py", "Px = Py", "MUx + MUy = 0"],
+                        answer: 0,
+                        hint: "Har bir so'mga to'g'ri keladigan chekli naflilik barcha tovarlar uchun tenglashishi kerak.",
+                        explanation: "Iste'molchi muvozanati sharti: MUx/Px = MUy/Py. Ya'ni har bir tovarga sarflangan oxirgi so'm bir xil chekli naflilik keltirishi lozim."
+                    },
+                    impossible: {
+                        q: "Giffen tovarida narx oshganda talab hajmining ham oshishiga nima sabab bo'ladi?",
+                        options: ["Salbiy daromad samarasi o'rinbosarlik samarasidan kuchliroq bo'lishi", "O'rinbosarlik samarasi daromad samarasidan kuchli bo'lishi", "Tovarning hashamatli brend ekanligi", "Talabning mutlaq noelastikligi"],
+                        answer: 0,
+                        hint: "Bu o'ta kuchli 'inferior' tovar bo'lib, narx oshishi kambag'al oilaning real daromadini keskin kamaytiradi.",
+                        explanation: "Giffen tovarida narx ko'tarilganda real daromad pasayadi (salbiy daromad samarasi) va bu ta'sir o'rinbosarlik samarasini bosib ketib, talab qonunini buzadi."
+                    },
+                    hell: {
+                        q: "Iste'molchining naflilik funksiyasi U(X,Y) = X^0.4 × Y^0.6, daromadi I = 1000 so'm, narxlar Px = 10 va Py = 20 bo'lsa, optimal X va Y miqdori qancha?",
+                        options: ["X = 40, Y = 30", "X = 50, Y = 25", "X = 30, Y = 35", "X = 60, Y = 20"],
+                        answer: 0,
+                        hint: "Kobb-Duglas funksiyasida daromadning α qismi X ga, β qismi Y ga sarflanadi: X = (0.4 × I) / Px.",
+                        explanation: "Kobb-Duglas qoidasiga ko'ra: X* = (0.4 × 1000) / 10 = 40 birlik; Y* = (0.6 × 1000) / 20 = 30 birlik."
+                    }
+                }
+            },
+            {
+                id: 'costs_production',
+                title: 'Xarajat va Ishlab Chiqarish',
+                icon: 'fa-industry',
+                questions: {
+                    easy: {
+                        q: "Korxona vaqtincha ishlab chiqarishni to'xtatib, 0 ta mahsulot chiqargan taqdirda ham to'lashi shart bo'lgan xarajat qaysi?",
+                        options: ["Doimiy xarajat (Fixed Cost - FC)", "O'zgaruvchan xarajat (VC)", "Chekli xarajat (MC)", "Xomashyo xarajati"],
+                        answer: 0,
+                        hint: "Bino ijarasi va bank krediti foizlari ishlab chiqarish hajmiga bog'liq emas.",
+                        explanation: "Doimiy xarajatlar (FC) qisqa muddatda ishlab chiqarish hajmi nolga teng bo'lganda ham o'zgarmay qoladigan xarajatlardir."
+                    },
+                    normal: {
+                        q: "10 ta mahsulot ishlab chiqarishning umumiy xarajati 500 ming so'm, 11 ta mahsulotniki esa 545 ming so'm bo'lsa, 11-mahsulotning chekli xarajati (MC) qancha?",
+                        options: ["45 ming so'm", "50 ming so'm", "49.5 ming so'm", "545 ming so'm"],
+                        answer: 0,
+                        hint: "MC = ΔTC / ΔQ — qo'shimcha bir birlik mahsulot xarajatlarni qanchaga oshirdi?",
+                        explanation: "MC = 545 - 500 = 45 ming so'm. Chekli xarajat umumiy xarajatning qo'shimcha birlik hisobiga o'zgarishidir."
+                    },
+                    hard: {
+                        q: "Chekli xarajat (MC) egri chizig'i o'rtacha umumiy xarajat (ATC) egri chizig'ini qaysi nuqtada kesib o'tadi?",
+                        options: ["ATC ning minimal (eng quyi) nuqtasida", "ATC ning maksimal nuqtasida", "Boshlang'ich nuqtada", "Kesib o'tmaydi"],
+                        answer: 0,
+                        hint: "O'rtacha ko'rsatkichingizdan past yangi qiymat qo'shilsa o'rtacha pasayadi, baland qo'shilsa o'sadi.",
+                        explanation: "MC < ATC bo'lganda ATC pasayadi, MC > ATC bo'lganda ATC ko'tariladi. Shuning uchun MC egri chizig'i ATC ni uning minimum nuqtasida kesib o'tadi."
+                    },
+                    impossible: {
+                        q: "Firma qisqa muddatda qaysi shart bajarilganda ishlab chiqarishni vaqtincha yopishi (shut-down rule) iqtisodiy jihatdan to'g'ri bo'ladi?",
+                        options: ["Bozor narxi o'rtacha o'zgaruvchan xarajatdan past bo'lganda (P < AVC)", "Narx o'rtacha umumiy xarajatdan past bo'lganda (P < ATC)", "Iqtisodiy foyda nolga teng bo'lganda", "Doimiy xarajatlar yuqori bo'lganda"],
+                        answer: 0,
+                        hint: "Agar mahsulot narxi hatto ishchilar oyligi va xomashyoni (AVC) ham qoplamasa, ishlash zararni ko'paytiradi.",
+                        explanation: "P < AVC bo'lganda firma nafaqat doimiy xarajatni, balki o'zgaruvchan xarajatning bir qismini ham yo'qotadi. Yopish orqali zarar faqat FC bilan cheklanadi."
+                    },
+                    hell: {
+                        q: "Firmaning umumiy xarajat funksiyasi TC = 100 + 4Q + Q^2 bo'lsa, uning o'rtacha umumiy xarajati (ATC) minimal bo'ladigan ishlab chiqarish hajmi (Q) nechaga teng?",
+                        options: ["Q = 10", "Q = 20", "Q = 5", "Q = 50"],
+                        answer: 0,
+                        hint: "ATC = TC / Q = 100/Q + 4 + Q. ATC minimumida MC = ATC bajariladi (MC = 4 + 2Q).",
+                        explanation: "MC = dTC/dQ = 4 + 2Q. ATC = 100/Q + 4 + Q. Minimumda MC = ATC => 4 + 2Q = 100/Q + 4 + Q => Q = 100/Q => Q^2 = 100 => Q = 10."
+                    }
+                }
+            },
+            {
+                id: 'market_structures',
+                title: 'Bozor va Strategiya',
+                icon: 'fa-chess-knight',
+                questions: {
+                    easy: {
+                        q: "Bozorda faqat bitta sotuvchi hukmronlik qiladigan va yaqin o'rinbosari yo'q mahsulot sotiladigan bozor tuzilmasi qaysi?",
+                        options: ["Monopoliya", "Mukammal raqobat", "Oligopoliya", "Monopolistik raqobat"],
+                        answer: 0,
+                        hint: "Bunday kompaniya narx belgilovchi (price maker) hisoblanadi.",
+                        explanation: "Monopoliya — tarmoqda yagona ishlab chiqaruvchi mavjud bo'lib, bozorga kirish to'siqlari juda yuqori bo'lgan bozor shaklidir."
+                    },
+                    normal: {
+                        q: "Mukammal raqobat (Perfect Competition) bozoridagi alohida firma uchun talab egri chizig'i qanday ko'rinishda bo'ladi?",
+                        options: ["Gorizontal (mutlaq elastik, P = MR = AR)", "Vertikal (mutlaq noelastik)", "Pastga og'uvchi tik chiziq", "Yuqoriga ko'tariluvchi chiziq"],
+                        answer: 0,
+                        hint: "Firma bozor narxini o'zgartira olmaydi (price taker), shu narxda istagancha sota oladi.",
+                        explanation: "Mukammal raqobatda firma narxni bozordan tayyor holda qabul qiladi, shu sababli uning talab chizig'i bozor narxi darajasida gorizontaldir."
+                    },
+                    hard: {
+                        q: "O'yinlar nazariyasidagi 'Mahbus dilemmasi' (Prisoner's Dilemma) o'yinining asosiy paradoksi nimadan iborat?",
+                        options: ["Har bir o'yinchi o'zining dominant strategiyasini tanlashi ikkalasi uchun ham yomonroq natijaga olib keladi", "O'yinchilar har doim hamkorlik qiladi", "O'yinda hech qanday muvozanat mavjud emas", "Faqat bitta o'yinchi g'olib bo'ladi"],
+                        answer: 0,
+                        hint: "Oligopoliyadagi narx urushlari yoki reklama poygasini eslang.",
+                        explanation: "Mahbus dilemmasida har bir ishtirokchi shaxsiy manfaatini ko'zlab sotqinlik (dominant strategiya) qiladi, natijada o'zaro kelishuvdan ko'ra pastroq foyda olishadi."
+                    },
+                    impossible: {
+                        q: "Monopolistning talab funksiyasi P = 100 - 2Q va chekli xarajati MC = 20 bo'lsa, monopolist maksimal foyda olish uchun narxni (P) nechaga belgilaydi?",
+                        options: ["P = 60", "P = 40", "P = 20", "P = 80"],
+                        answer: 0,
+                        hint: "Avval MR = MC (100 - 4Q = 20) dan Q ni toping, keyin Q ni talab funksiyasiga qo'yib P ni hisoblang!",
+                        explanation: "MR = 100 - 4Q. MR = MC => 100 - 4Q = 20 => Q = 20. Narx talab egri chizig'idan olinadi: P = 100 - 2(20) = 60."
+                    },
+                    hell: {
+                        q: "Kurno (Cournot) duopoliyasida ikkita bir xil firma (MC = 10) bozor talabi P = 100 - Q sharoitida raqobatlashsa, bozordagi umumiy muvozanat narxi (P*) qancha bo'ladi?",
+                        options: ["P* = 40", "P* = 55", "P* = 30", "P* = 10"],
+                        answer: 0,
+                        hint: "Kurno modelida 2 ta firma bo'lsa, har biri q = (a - c) / 3 birlikdan ishlab chiqaradi: q1 = q2 = (100 - 10) / 3 = 30.",
+                        explanation: "Har bir firma q1 = 30 va q2 = 30 ishlab chiqaradi. Umumiy taklif Q = 30 + 30 = 60. Bozor narxi: P* = 100 - 60 = 40."
+                    }
+                }
+            }
+        ];
+
+        // 5-ustun HELL savolini aniq matematik tekshirish uchun tuzatish (P=40 -> DWL=400)
+        topics[0].questions.hell = {
+            q: "Qd = 200 - 2P va Qs = 2P bozorda davlat narx shiftini (price ceiling) P = 40 darajasida o'rnatsa, sof ijtimoiy yo'qotish (Deadweight Loss) qancha bo'ladi?",
+            options: ["DWL = 200", "DWL = 400", "DWL = 100", "DWL = 800"],
+            answer: 0,
+            hint: "Muvozanatda P* = 50, Q* = 100. P = 40 da taklif Qs = 80, talab narxi esa Pd = 60. Uchburchak yuzini hisoblang.",
+            explanation: "Muvozanat: P* = 50, Q* = 100. P = 40 da Qs = 2(40) = 80. Q = 80 da talab narxi Pd = (200 - 80)/2 = 60. DWL = 0.5 × (60 - 40) × (100 - 80) = 0.5 × 20 × 20 = 200."
+        };
+
+        // ==========================================
+        // 3. 1000 BALLIK SUPER BONUS SAVOL
+        // ==========================================
+        const superBonusQuestion = {
+            topic: "MEGA SINTEZ: MONOPOLIYA, ELASTIKLIK VA DWL",
+            points: 1000,
+            q: "Monopolistning talab funksiyasi P = 120 - Q va doimiy chekli xarajati MC = 40 ga teng. Agar monopolist oddiy yagona narx siyosatidan voz kechib, 1-darajali (mukammal) narx diskriminatsiyasiga o'tsa, jamiyatdagi sof ijtimoiy yo'qotish (DWL) qanchaga kamayadi va monopolistning foydasi qanchaga oshadi?",
+            options: [
+                "DWL 800 ga kamayadi (0 bo'ladi), foyda 1600 ga oshadi",
+                "DWL 1600 ga kamayadi, foyda 800 ga oshadi",
+                "DWL 400 ga kamayadi, foyda 1200 ga oshadi",
+                "DWL o'zgarmaydi, foyda 3200 ga oshadi"
+            ],
+            answer: 0,
+            hint: "Oddiy monopoliyada MR = MC (120 - 2Q = 40 => Qm = 40, Pm = 80). Mukammal diskriminatsiyada esa P = MC nuqtasigacha (Qpc = 80) ishlab chiqariladi va DWL = 0 bo'ladi!",
+            explanation: "1) Oddiy monopoliya: 120 - 2Q = 40 => Qm = 40, Pm = 80. Foyda = (80 - 40)×40 = 1600. DWL = 0.5 × (80 - 40) × (80 - 40) = 800. 2) Mukammal narx diskriminatsiyasida Q = 80 gacha sotiladi, DWL = 0 ga tushadi (800 ga kamayadi), monopolist esa barcha iste'molchi ortiqchaligi (800) va DWL (800) ni o'zlashtirib, jami 3200 foyda oladi (foyda +1600 ga oshadi)!"
+        };
+
+        // ==========================================
+        // 4. O'YIN HOLATI (STATE)
+        // ==========================================
+        const teamStyles = [
+            { color: 'emerald', hex: '#10b981', bg: 'bg-emerald-500/20', border: 'border-emerald-500', text: 'text-emerald-400', btn: 'bg-emerald-600 hover:bg-emerald-500', icon: 'fa-gem', defaultName: '1-Guruh: Monopolistlar' },
+            { color: 'sky', hex: '#0ea5e9', bg: 'bg-sky-500/20', border: 'border-sky-500', text: 'text-sky-400', btn: 'bg-sky-600 hover:bg-sky-500', icon: 'fa-chart-pie', defaultName: '2-Guruh: Investorlar' },
+            { color: 'amber', hex: '#f59e0b', bg: 'bg-amber-500/20', border: 'border-amber-500', text: 'text-amber-400', btn: 'bg-amber-600 hover:bg-amber-500', icon: 'fa-coins', defaultName: '3-Guruh: Eksportchilar' },
+            { color: 'rose', hex: '#f43f5e', bg: 'bg-rose-500/20', border: 'border-rose-500', text: 'text-rose-400', btn: 'bg-rose-600 hover:bg-rose-500', icon: 'fa-rocket', defaultName: '4-Guruh: Startapchilar' },
+            { color: 'purple', hex: '#a855f7', bg: 'bg-purple-500/20', border: 'border-purple-500', text: 'text-purple-400', btn: 'bg-purple-600 hover:bg-purple-500', icon: 'fa-chess-king', defaultName: '5-Guruh: Strateglar' }
+        ];
+
+        let state = {
+            teamCount: 4,
+            teams: [],
+            usedTiles: new Set(),
+            activeQuestion: null, // { tileId, topicTitle, levelObj, questionObj, isBonus }
+            isSolved: false,
+            soundEnabled: true
+        };
+
+        // ==========================================
+        // 5. OVOZ EFFEKTLARI (WEB AUDIO API)
+        // ==========================================
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playTone(freq, type, duration, delay = 0, gainVal = 0.15) {
+            if (!state.soundEnabled) return;
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                gain.gain.setValueAtTime(gainVal, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration);
+            } catch (e) {}
+        }
+
+        const sounds = {
+            click: () => playTone(520, 'sine', 0.08, 0, 0.1),
+            correct: () => {
+                playTone(523.25, 'triangle', 0.14, 0, 0.18);
+                playTone(659.25, 'triangle', 0.14, 0.08, 0.18);
+                playTone(783.99, 'triangle', 0.25, 0.16, 0.2);
+            },
+            wrong: () => {
+                playTone(210, 'sawtooth', 0.18, 0, 0.14);
+                playTone(165, 'sawtooth', 0.26, 0.1, 0.14);
+            },
+            award: () => {
+                playTone(587.33, 'sine', 0.12, 0, 0.18);
+                playTone(880, 'sine', 0.25, 0.09, 0.2);
+            },
+            win: () => {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 'triangle', 0.24, i * 0.1, 0.22));
+            }
+        };
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            document.getElementById('soundIcon').className = state.soundEnabled ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark text-slate-500';
+            if (state.soundEnabled) sounds.click();
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastText').textContent = msg;
+            toast.className = `fixed bottom-6 right-6 z-50 px-5 py-3.5 rounded-2xl bg-slate-900/95 border ${isError ? 'border-rose-500/50' : 'border-emerald-500/50'} text-white font-bold text-sm shadow-2xl flex items-center gap-3 fade-in`;
+            icon.className = isError ? 'fa-solid fa-circle-exclamation text-rose-400 text-lg' : 'fa-solid fa-circle-check text-emerald-400 text-lg';
+            toast.classList.remove('hidden');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // ==========================================
+        // 6. SETUP EKRANI (4 YOKI 5 GURUH)
+        // ==========================================
+        function setTeamCount(count) {
+            sounds.click();
+            state.teamCount = count;
+
+            const btn4 = document.getElementById('btnCount4');
+            const btn5 = document.getElementById('btnCount5');
+
+            if (count === 4) {
+                btn4.className = 'px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-emerald-500/20 border-emerald-400 text-white shadow-lg shadow-emerald-500/20';
+                btn5.className = 'px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500';
+            } else {
+                btn5.className = 'px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-amber-500/20 border-amber-400 text-white shadow-lg shadow-amber-500/20';
+                btn4.className = 'px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base border-2 transition flex items-center gap-2.5 bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500';
+            }
+
+            renderTeamInputs();
+        }
+
+        function renderTeamInputs() {
+            const container = document.getElementById('teamInputsContainer');
+            container.innerHTML = '';
+
+            for (let i = 0; i < state.teamCount; i++) {
+                const st = teamStyles[i];
+                const existingName = state.teams[i] ? state.teams[i].name : st.defaultName;
+
+                const div = document.createElement('div');
+                div.className = `p-4 rounded-2xl bg-slate-900/75 border ${st.border}/40 flex flex-col gap-2`;
+                div.innerHTML = `
+                    <label class="text-xs font-extrabold uppercase tracking-wider ${st.text} flex items-center gap-2">
+                        <i class="fa-solid ${st.icon}"></i>
+                        <span>${i + 1}-Jamoa Nomi</span>
+                    </label>
+                    <input type="text" id="teamInput_${i}" value="${existingName}" maxlength="26"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 focus:border-white text-white font-bold text-sm outline-none transition"
+                        placeholder="Guruh nomini kiriting...">
+                `;
+                container.appendChild(div);
+            }
+        }
+
+        function startTeamGame() {
+            sounds.click();
+            state.teams = [];
+            for (let i = 0; i < state.teamCount; i++) {
+                const inputVal = document.getElementById(`teamInput_${i}`).value.trim();
+                state.teams.push({
+                    id: i,
+                    name: inputVal || teamStyles[i].defaultName,
+                    score: 0,
+                    style: teamStyles[i]
+                });
+            }
+
+            state.usedTiles.clear();
+            document.getElementById('setupScreen').classList.add('hidden');
+            document.getElementById('winnerScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('bonusJumpBtn').classList.remove('hidden');
+            document.getElementById('finishGameBtn').classList.remove('hidden');
+            document.getElementById('resetBtn').classList.remove('hidden');
+
+            renderScoreboard();
+            renderBoard();
+            updateBoardProgress();
+        }
+
+        // ==========================================
+        // 7. SCOREBOARD & 5x5 BOARD RENDERING
+        // ==========================================
+        function renderScoreboard() {
+            const bar = document.getElementById('scoreboardBar');
+            bar.className = `grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-${state.teamCount} gap-3`;
+            bar.innerHTML = '';
+
+            const maxScore = Math.max(...state.teams.map(t => t.score));
+
+            state.teams.forEach((team, idx) => {
+                const isLeading = team.score > 0 && team.score === maxScore;
+                const card = document.createElement('div');
+                card.className = `glass-panel rounded-2xl p-3.5 border-2 ${team.style.border}/50 flex flex-col justify-between relative transition`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <span class="text-xs font-extrabold ${team.style.text} truncate flex items-center gap-1.5">
+                            <i class="fa-solid ${team.style.icon}"></i>
+                            <span class="truncate">${team.name}</span>
+                        </span>
+                        ${isLeading ? '<i class="fa-solid fa-crown text-amber-400 text-xs shrink-0" title="Peshqadam"></i>' : ''}
+                    </div>
+                    <div class="flex items-end justify-between gap-2">
+                        <span id="teamScore_${idx}" class="text-2xl sm:text-3xl font-black text-white tracking-tight">${team.score}</span>
+                        <div class="flex items-center gap-1">
+                            <button onclick="adjustTeamScore(${idx}, -50)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-rose-500/30 border border-slate-700 text-xs font-bold text-slate-300 hover:text-rose-300 transition" title="-50 ball">
+                                -50
+                            </button>
+                            <button onclick="adjustTeamScore(${idx}, 50)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-emerald-500/30 border border-slate-700 text-xs font-bold text-slate-300 hover:text-emerald-300 transition" title="+50 ball">
+                                +50
+                            </button>
+                        </div>
+                    </div>
+                `;
+                bar.appendChild(card);
+            });
+        }
+
+        function adjustTeamScore(teamIdx, delta) {
+            sounds.click();
+            state.teams[teamIdx].score += delta;
+            renderScoreboard();
+        }
+
+        function renderBoard() {
+            const headers = document.getElementById('boardHeaders');
+            const grid = document.getElementById('boardGrid');
+            headers.innerHTML = '';
+            grid.innerHTML = '';
+
+            // 5 Topic Headers
+            topics.forEach(topic => {
+                const h = document.createElement('div');
+                h.className = 'rounded-2xl bg-slate-900/90 border border-slate-700/80 p-3 text-center flex flex-col items-center justify-center gap-1.5 shadow-md';
+                h.innerHTML = `
+                    <i class="fa-solid ${topic.icon} text-emerald-400 text-lg"></i>
+                    <span class="font-extrabold text-xs sm:text-sm text-white leading-tight">${topic.title}</span>
+                `;
+                headers.appendChild(h);
+            });
+
+            // 5 Rows (Easy 100 -> Hell 500) × 5 Columns (Topics)
+            levels.forEach(lvl => {
+                topics.forEach(topic => {
+                    const tileId = `${topic.id}_${lvl.key}`;
+                    const isUsed = state.usedTiles.has(tileId);
+
+                    const btn = document.createElement('button');
+                    btn.id = `tile_${tileId}`;
+                    btn.className = `board-tile rounded-2xl p-3.5 sm:p-4 bg-gradient-to-br ${lvl.tileBg} border-2 flex flex-col items-center justify-center gap-1 shadow-lg ${isUsed ? 'tile-used' : ''}`;
+                    btn.onclick = () => openQuestionTile(topic, lvl);
+
+                    btn.innerHTML = `
+                        <span class="text-[10px] sm:text-xs font-extrabold uppercase tracking-wider opacity-85">${lvl.label} (${lvl.uzLabel})</span>
+                        <span class="text-xl sm:text-2xl font-black text-white">${lvl.points}</span>
+                    `;
+                    grid.appendChild(btn);
+                });
+            });
+        }
+
+        function updateBoardProgress() {
+            const count = state.usedTiles.size;
+            document.getElementById('boardProgressText').textContent = `${count} / 25`;
+            document.getElementById('boardProgressBar').style.width = `${(count / 25) * 100}%`;
+        }
+
+        // ==========================================
+        // 8. SAVOL MODALI (Vaqtsiz + Topgan Guruhni Tanlash)
+        // ==========================================
+        function openQuestionTile(topic, levelObj) {
+            const tileId = `${topic.id}_${levelObj.key}`;
+            if (state.usedTiles.has(tileId)) return;
+
+            sounds.click();
+            const qObj = topic.questions[levelObj.key];
+
+            state.activeQuestion = {
+                tileId,
+                topicTitle: topic.title,
+                levelObj,
+                questionObj: qObj,
+                isBonus: false
+            };
+            state.isSolved = false;
+
+            setupAndShowModal(
+                topic.title,
+                `${levelObj.label} (${levelObj.uzLabel}) • ${levelObj.points} BALL`,
+                levelObj.badge,
+                qObj,
+                levelObj.points
+            );
+        }
+
+        function openBonusQuestion() {
+            sounds.click();
+            document.getElementById('bonusIntroModal').classList.add('hidden');
+
+            state.activeQuestion = {
+                tileId: 'SUPER_BONUS_1000',
+                topicTitle: superBonusQuestion.topic,
+                levelObj: { points: 1000 },
+                questionObj: superBonusQuestion,
+                isBonus: true
+            };
+            state.isSolved = false;
+
+            setupAndShowModal(
+                superBonusQuestion.topic,
+                "SUPER BONUS • 1000 BALL",
+                "bg-amber-500/25 text-amber-300 border-amber-400/60",
+                superBonusQuestion,
+                1000
+            );
+        }
+
+        function setupAndShowModal(topicText, badgeText, badgeClasses, qObj, points) {
+            document.getElementById('modalTopicBadge').textContent = topicText;
+            const diffBadge = document.getElementById('modalDifficultyBadge');
+            diffBadge.textContent = badgeText;
+            diffBadge.className = `px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider border ${badgeClasses}`;
+
+            document.getElementById('modalQuestionText').textContent = qObj.q;
+            document.getElementById('modalHintText').textContent = qObj.hint;
+            document.getElementById('modalExplanationText').textContent = qObj.explanation;
+
+            // Reset modal states
+            document.getElementById('modalHintBox').classList.add('hidden');
+            document.getElementById('modalHintBtn').disabled = false;
+            document.getElementById('modalHintBtn').classList.remove('opacity-40', 'pointer-events-none');
+            document.getElementById('wrongAttemptBanner').classList.add('hidden');
+            document.getElementById('preSolveControls').classList.remove('hidden');
+            document.getElementById('solvedSection').classList.add('hidden');
+            document.getElementById('awardPointsPanel').classList.remove('hidden');
+            document.getElementById('wrongClosePanel').classList.add('hidden');
+
+            const expCard = document.getElementById('explanationCard');
+            expCard.className = 'rounded-2xl p-4 sm:p-5 bg-emerald-500/15 border border-emerald-500/35 mb-5';
+            document.getElementById('explanationIconBox').className = 'w-8 h-8 rounded-full bg-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5';
+            document.getElementById('explanationIcon').className = 'fa-solid fa-check';
+            document.getElementById('explanationTitle').className = 'font-extrabold text-emerald-400 text-base mb-1';
+            document.getElementById('explanationTitle').textContent = "To'g'ri javob topildi! Iqtisodiy izoh:";
+
+            // Render shuffled options while preserving correct answer tracking
+            const correctText = qObj.options[qObj.answer];
+            const shuffled = [...qObj.options].sort(() => Math.random() - 0.5);
+            state.activeQuestion.shuffledOptions = shuffled;
+            state.activeQuestion.correctIndex = shuffled.indexOf(correctText);
+
+            const optionsContainer = document.getElementById('modalOptions');
+            optionsContainer.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D'];
+
+            shuffled.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.id = `optBtn_${idx}`;
+                btn.className = 'option-btn w-full text-left p-4 sm:p-5 rounded-2xl bg-slate-800/80 border-2 border-slate-700 flex items-center gap-3.5';
+                btn.onclick = () => handleOptionClick(idx);
+
+                btn.innerHTML = `
+                    <span class="w-9 h-9 rounded-xl bg-slate-900 border border-slate-600 text-slate-200 font-black text-sm flex items-center justify-center shrink-0">
+                        ${letters[idx]}
+                    </span>
+                    <span class="text-sm sm:text-base font-semibold text-white leading-snug">${optText}</span>
+                `;
+                optionsContainer.appendChild(btn);
+            });
+
+            // Prepare bottom 4 or 5 group buttons
+            document.getElementById('awardPromptText').textContent = `To'g'ri javobni qaysi guruh topdi? (+${points} ball berish uchun guruhni bosing):`;
+            const teamBtnsBox = document.getElementById('awardTeamButtons');
+            teamBtnsBox.className = `grid grid-cols-2 sm:grid-cols-${state.teamCount} gap-2.5 mb-3`;
+            teamBtnsBox.innerHTML = '';
+
+            state.teams.forEach((team, idx) => {
+                const tBtn = document.createElement('button');
+                tBtn.className = `${team.style.btn} text-white font-extrabold text-xs sm:text-sm py-3.5 px-3 rounded-xl shadow-lg transition transform hover:-translate-y-0.5 active:scale-95 flex flex-col items-center justify-center gap-1 text-center`;
+                tBtn.onclick = () => awardPointsToTeam(idx);
+                tBtn.innerHTML = `
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid ${team.style.icon}"></i>
+                        <span class="truncate max-w-[140px]">${team.name}</span>
+                    </span>
+                    <span class="text-[11px] bg-black/25 px-2 py-0.5 rounded-full font-black">+${points} ball</span>
+                `;
+                teamBtnsBox.appendChild(tBtn);
+            });
+
+            document.getElementById('questionModal').classList.remove('hidden');
+        }
+
+        function handleOptionClick(selectedIdx) {
+            if (state.isSolved) return;
+
+            // Lock immediately so only ONE option click is allowed
+            state.isSolved = true;
+            const correctIdx = state.activeQuestion.correctIndex;
+            const clickedBtn = document.getElementById(`optBtn_${selectedIdx}`);
+
+            for (let i = 0; i < 4; i++) {
+                const b = document.getElementById(`optBtn_${i}`);
+                b.disabled = true;
+                if (i === correctIdx) {
+                    b.classList.add('option-correct');
+                    b.querySelector('span:first-child').innerHTML = '<i class="fa-solid fa-check text-emerald-400"></i>';
+                }
+            }
+
+            document.getElementById('preSolveControls').classList.add('hidden');
+            document.getElementById('solvedSection').classList.remove('hidden');
+
+            if (selectedIdx === correctIdx) {
+                // CORRECT ANSWER: Show group award buttons
+                sounds.correct();
+                document.getElementById('wrongAttemptBanner').classList.add('hidden');
+                document.getElementById('awardPointsPanel').classList.remove('hidden');
+                document.getElementById('wrongClosePanel').classList.add('hidden');
+            } else {
+                // WRONG ANSWER: Highlight clicked option in red, show true answer in green, lock & prepare close
+                sounds.wrong();
+                clickedBtn.classList.add('option-wrong');
+                clickedBtn.querySelector('span:first-child').innerHTML = '<i class="fa-solid fa-xmark text-rose-400"></i>';
+
+                document.getElementById('wrongAttemptBanner').classList.remove('hidden');
+                document.getElementById('awardPointsPanel').classList.add('hidden');
+                document.getElementById('wrongClosePanel').classList.remove('hidden');
+
+                const expCard = document.getElementById('explanationCard');
+                expCard.className = 'rounded-2xl p-4 sm:p-5 bg-rose-500/15 border border-rose-500/35 mb-5';
+                document.getElementById('explanationIconBox').className = 'w-8 h-8 rounded-full bg-rose-500/25 text-rose-400 flex items-center justify-center shrink-0 mt-0.5';
+                document.getElementById('explanationIcon').className = 'fa-solid fa-xmark';
+                document.getElementById('explanationTitle').className = 'font-extrabold text-rose-400 text-base mb-1';
+                document.getElementById('explanationTitle').textContent = "Noto'g'ri javob! To'g'ri javob va izoh:";
+            }
+        }
+
+        function closeWrongQuestionAndFinalize() {
+            sounds.click();
+            showToast("Noto'g'ri javob — savol yopildi (0 ball)", true);
+            finalizeActiveQuestion();
+        }
+
+        function revealModalHint() {
+            sounds.click();
+            document.getElementById('modalHintBox').classList.remove('hidden');
+            const btn = document.getElementById('modalHintBtn');
+            btn.disabled = true;
+            btn.classList.add('opacity-40', 'pointer-events-none');
+        }
+
+        function revealCorrectAnswerDirectly() {
+            if (state.isSolved) return;
+            sounds.click();
+            state.isSolved = true;
+            const correctIdx = state.activeQuestion.correctIndex;
+
+            for (let i = 0; i < 4; i++) {
+                const b = document.getElementById(`optBtn_${i}`);
+                b.disabled = true;
+                if (i === correctIdx) {
+                    b.classList.add('option-correct');
+                    b.querySelector('span:first-child').innerHTML = '<i class="fa-solid fa-check text-emerald-400"></i>';
+                }
+            }
+
+            document.getElementById('wrongAttemptBanner').classList.add('hidden');
+            document.getElementById('preSolveControls').classList.add('hidden');
+            document.getElementById('awardPointsPanel').classList.remove('hidden');
+            document.getElementById('wrongClosePanel').classList.add('hidden');
+            document.getElementById('solvedSection').classList.remove('hidden');
+        }
+
+        function awardPointsToTeam(teamIdx) {
+            if (!state.activeQuestion) return;
+            sounds.award();
+
+            const pts = state.activeQuestion.levelObj.points;
+            const team = state.teams[teamIdx];
+            team.score += pts;
+
+            showToast(`${team.name} +${pts} ball oldi!`);
+            finalizeActiveQuestion();
+        }
+
+        function completeTileWithoutPoints() {
+            sounds.click();
+            showToast("Savol yopildi (0 ball berildi)", true);
+            finalizeActiveQuestion();
+        }
+
+        function closeModalWithoutScoring() {
+            // If an attempt was already made, close and mark tile as completed; otherwise return without marking used
+            sounds.click();
+            if (state.isSolved) {
+                finalizeActiveQuestion();
+            } else {
+                document.getElementById('questionModal').classList.add('hidden');
+                state.activeQuestion = null;
+            }
+        }
+
+        function finalizeActiveQuestion() {
+            const wasBonus = state.activeQuestion.isBonus;
+            const tileId = state.activeQuestion.tileId;
+
+            document.getElementById('questionModal').classList.add('hidden');
+            renderScoreboard();
+
+            if (wasBonus) {
+                state.activeQuestion = null;
+                showWinnerScreen();
+                return;
+            }
+
+            state.usedTiles.add(tileId);
+            const tileEl = document.getElementById(`tile_${tileId}`);
+            if (tileEl) tileEl.classList.add('tile-used');
+
+            updateBoardProgress();
+            state.activeQuestion = null;
+
+            // Check if all 25 tiles are completed -> Trigger 1000-point Super Bonus!
+            if (state.usedTiles.size === 25) {
+                setTimeout(() => {
+                    sounds.win();
+                    document.getElementById('bonusIntroModal').classList.remove('hidden');
+                }, 400);
+            }
+        }
+
+        // ==========================================
+        // 9. WINNER PODIUM & RESET
+        // ==========================================
+        function showWinnerScreen() {
+            sounds.win();
+            document.getElementById('questionModal').classList.add('hidden');
+            document.getElementById('bonusIntroModal').classList.add('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('bonusJumpBtn').classList.add('hidden');
+            document.getElementById('finishGameBtn').classList.add('hidden');
+            document.getElementById('winnerScreen').classList.remove('hidden');
+
+            const ranked = [...state.teams].sort((a, b) => b.score - a.score);
+            const topTeam = ranked[0];
+            document.getElementById('winnerTitle').textContent = `G'olib: ${topTeam.name}!`;
+
+            const list = document.getElementById('finalLeaderboard');
+            list.innerHTML = '';
+
+            ranked.forEach((team, rankIdx) => {
+                const medals = ['🥇 1-O\'rin', '🥈 2-O\'rin', '🥉 3-O\'rin', '4-O\'rin', '5-O\'rin'];
+                const isFirst = rankIdx === 0;
+
+                const row = document.createElement('div');
+                row.className = `p-4 sm:p-5 rounded-2xl border-2 flex items-center justify-between gap-4 ${
+                    isFirst
+                        ? 'bg-gradient-to-r from-amber-500/20 to-slate-900/90 border-amber-400 shadow-lg shadow-amber-500/15'
+                        : 'bg-slate-900/70 border-slate-800'
+                }`;
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-3.5">
+                        <span class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black ${isFirst ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}">
+                            ${medals[rankIdx]}
+                        </span>
+                        <span class="font-extrabold text-base sm:text-lg text-white flex items-center gap-2">
+                            <i class="fa-solid ${team.style.icon} ${team.style.text}"></i>
+                            <span>${team.name}</span>
+                        </span>
+                    </div>
+                    <span class="text-xl sm:text-2xl font-black ${isFirst ? 'text-amber-400' : 'text-emerald-400'}">
+                        ${team.score} ball
+                    </span>
+                `;
+                list.appendChild(row);
+            });
+
+            if (typeof confetti === 'function') {
+                confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+            }
+        }
+
+        function restartSameTeams() {
+            sounds.click();
+            state.teams.forEach(t => t.score = 0);
+            state.usedTiles.clear();
+            document.getElementById('winnerScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('bonusJumpBtn').classList.remove('hidden');
+            document.getElementById('finishGameBtn').classList.remove('hidden');
+            renderScoreboard();
+            renderBoard();
+            updateBoardProgress();
+        }
+
+        function resetToSetup() {
+            sounds.click();
+            document.getElementById('questionModal').classList.add('hidden');
+            document.getElementById('bonusIntroModal').classList.add('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('winnerScreen').classList.add('hidden');
+            document.getElementById('bonusJumpBtn').classList.add('hidden');
+            document.getElementById('finishGameBtn').classList.add('hidden');
+            document.getElementById('resetBtn').classList.add('hidden');
+            document.getElementById('setupScreen').classList.remove('hidden');
+            renderTeamInputs();
+        }
+
+        // Initial load
+        window.onload = function () {
+            setTeamCount(4);
+        };
+    </script>
+</body>
+</html>
